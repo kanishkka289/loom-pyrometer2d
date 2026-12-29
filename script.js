@@ -30,10 +30,44 @@ reopenBtn.addEventListener("click", () => setGameState("menu"));
 // Input state
 const keys = new Set();
 
+// Shuttle - Weft & Filament Launching state
+const filamentColors = ["#e11d48", "#f59e0b", "#38bdf8", "#10b981", "#a855f7"];
+let colorIndex = 0;
+const filaments = [];
+const wovenWefts = []; // { y, color }
+let shuttleBurst = 0; // 0..1 animation progress when a filament hits the loom
+let mousePos = { x: 280, y: 300 };
+
+function launchFilament() {
+  if (gameState !== "playing") return;
+  const startX = player.x + player.size / 2;
+  const startY = player.y + player.size / 2;
+  const dx = mousePos.x - startX;
+  const dy = mousePos.y - startY;
+  const dist = Math.hypot(dx, dy) || 1;
+  const speed = 520;
+
+  filaments.push({
+    x: startX,
+    y: startY,
+    vx: (dx / dist) * speed,
+    vy: (dy / dist) * speed,
+    color: filamentColors[colorIndex % filamentColors.length],
+    trail: [{ x: startX, y: startY }],
+    life: 2.0,
+  });
+  colorIndex++;
+}
+
 window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && (gameState === "playing" || gameState === "instructions")) {
     setGameState("menu");
     keys.clear();
+    return;
+  }
+  if (e.code === "Space" && gameState === "playing") {
+    e.preventDefault();
+    launchFilament();
     return;
   }
   keys.add(e.code);
@@ -47,10 +81,59 @@ window.addEventListener("keyup", (e) => {
 const player = {
   x: canvas.width / 2 - 20,
   y: canvas.height / 2 - 20,
+  vx: 0,
+  vy: 0,
   size: 40,
-  speed: 260, // pixels per second
+  maxSpeed: 280, // pixels per second
+  accel: 1800,   // pixels per second^2
+  friction: 10,  // damping factor
   color: "#38bdf8",
+  target: null,  // { x, y } for mouse click-to-move
 };
+
+let isMouseDown = false;
+
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY,
+  };
+}
+
+function setMouseTarget(e) {
+  if (gameState !== "playing") return;
+  const pos = getCanvasCoords(e);
+  player.target = {
+    x: Math.max(0, Math.min(canvas.width - player.size, pos.x - player.size / 2)),
+    y: Math.max(0, Math.min(canvas.height - player.size, pos.y - player.size / 2)),
+  };
+}
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  isMouseDown = true;
+  setMouseTarget(e);
+});
+
+canvas.addEventListener("mousemove", (e) => {
+  mousePos = getCanvasCoords(e);
+  if (!isMouseDown) return;
+  setMouseTarget(e);
+});
+
+canvas.addEventListener("contextmenu", (e) => {
+  if (gameState === "playing") {
+    e.preventDefault();
+    launchFilament();
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  isMouseDown = false;
+});
 
 let lastTime = 0;
 
@@ -67,19 +150,84 @@ function update(dt) {
   if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
 
-  // Normalize diagonal movement
-  if (dx !== 0 && dy !== 0) {
-    const inv = 1 / Math.SQRT2;
+  // Keyboard input overrides mouse target
+  if (dx !== 0 || dy !== 0) {
+    player.target = null;
+    const inv = 1 / Math.hypot(dx, dy);
     dx *= inv;
     dy *= inv;
+  } else if (player.target) {
+    const tx = player.target.x - player.x;
+    const ty = player.target.y - player.y;
+    const dist = Math.hypot(tx, ty);
+
+    if (dist < 6) {
+      player.target = null;
+    } else {
+      dx = tx / dist;
+      dy = ty / dist;
+    }
   }
 
-  player.x += dx * player.speed * dt;
-  player.y += dy * player.speed * dt;
+  // Smooth acceleration and damping
+  if (dx !== 0 || dy !== 0) {
+    player.vx += dx * player.accel * dt;
+    player.vy += dy * player.accel * dt;
+
+    const speed = Math.hypot(player.vx, player.vy);
+    if (speed > player.maxSpeed) {
+      player.vx = (player.vx / speed) * player.maxSpeed;
+      player.vy = (player.vy / speed) * player.maxSpeed;
+    }
+  } else {
+    const damping = Math.exp(-player.friction * dt);
+    player.vx *= damping;
+    player.vy *= damping;
+    if (Math.hypot(player.vx, player.vy) < 1) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
 
   // Keep player inside canvas bounds
   player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+
+  // Update launched filaments & check loom warp collision
+  const loomWarp = { left: 209, right: 379, top: 218, bottom: 385 };
+  for (let i = filaments.length - 1; i >= 0; i--) {
+    const f = filaments[i];
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.life -= dt;
+    f.trail.push({ x: f.x, y: f.y });
+    if (f.trail.length > 14) f.trail.shift();
+
+    // Check if filament hits the loom's warp threads
+    if (
+      f.x >= loomWarp.left &&
+      f.x <= loomWarp.right &&
+      f.y >= loomWarp.top &&
+      f.y <= loomWarp.bottom
+    ) {
+      wovenWefts.push({ y: f.y, color: f.color });
+      if (wovenWefts.length > 24) wovenWefts.shift();
+      shuttleBurst = 1;
+      filaments.splice(i, 1);
+      continue;
+    }
+
+    if (f.life <= 0 || f.x < 0 || f.x > canvas.width || f.y < 0 || f.y > canvas.height) {
+      filaments.splice(i, 1);
+    }
+  }
+
+  if (shuttleBurst > 0) {
+    shuttleBurst = Math.max(0, shuttleBurst - dt * 2.5);
+  }
 }
 
 /**
@@ -223,9 +371,20 @@ function drawLoftBackground(time) {
   ctx.closePath();
   ctx.fill();
 
-  // Animated shuttle
-  const shuttleX = loomX + 40 + ((Math.sin(time * 2.2) + 1) / 2) * 115;
-  ctx.fillStyle = "#eab308";
+  // Woven wefts from launched filaments
+  wovenWefts.forEach((weft) => {
+    ctx.strokeStyle = weft.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(loomX + 24, weft.y);
+    ctx.lineTo(loomX + 194, weft.y);
+    ctx.stroke();
+  });
+
+  // Animated shuttle (sweeps faster on filament impact)
+  const shuttleSpeed = shuttleBurst > 0 ? time * 12 : time * 2.2;
+  const shuttleX = loomX + 40 + ((Math.sin(shuttleSpeed) + 1) / 2) * 115;
+  ctx.fillStyle = shuttleBurst > 0 ? "#fde047" : "#eab308";
   ctx.fillRect(shuttleX, tapY - 6, 24, 7);
 
   // 5. KILN ZONE (Right: x = 540..780)
@@ -309,13 +468,51 @@ function render(time) {
 
   // Draw player when playing
   if (gameState === "playing") {
+    // Draw mouse target indicator if active
+    if (player.target) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(
+        player.target.x + player.size / 2,
+        player.target.y + player.size / 2,
+        10,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+    }
+
+    // Draw launched filaments & trails
+    filaments.forEach((f) => {
+      if (f.trail.length > 1) {
+        ctx.strokeStyle = f.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(f.trail[0].x, f.trail[0].y);
+        for (let i = 1; i < f.trail.length; i++) {
+          ctx.lineTo(f.trail[i].x, f.trail[i].y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Draw player
     ctx.fillStyle = player.color;
     ctx.fillRect(player.x, player.y, player.size, player.size);
 
     // Draw helper text
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "14px system-ui, sans-serif";
-    ctx.fillText("Use WASD or Arrow Keys to move  |  Esc: Menu", 16, canvas.height - 16);
+    ctx.fillText(
+      "Move: WASD/Arrows or Left-Click  |  Launch Filament: Space or Right-Click  |  Esc: Menu",
+      16,
+      canvas.height - 16
+    );
   }
 }
 
