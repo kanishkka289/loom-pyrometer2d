@@ -71,6 +71,14 @@ const bumpers = [
   { x1: 445, y1: 310, x2: 525, y2: 245, restitution: 0.96, flash: 0 },
   { x1: 110, y1: 150, x2: 175, y2: 215, restitution: 0.96, flash: 0 },
 ];
+
+// Solid Loft Obstacles (Yarn Rack, Loom Frame Posts, Kiln Chimney)
+const obstacles = [
+  { x: 36, y: 250, w: 88, h: 180 },   // Yarn & Bobbin Rack
+  { x: 185, y: 200, w: 18, h: 235 },  // Loom Left Post
+  { x: 385, y: 200, w: 18, h: 235 },  // Loom Right Post
+  { x: 650, y: 0, w: 36, h: 180 },    // Kiln Chimney
+];
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -418,6 +426,28 @@ function update(dt) {
       }
     }
     if (hitNode) continue;
+
+    // 1c. Check collision with Solid Obstacles (AABB vs Circle)
+    let hitObstacle = false;
+    for (const obs of obstacles) {
+      const closestX = Math.max(obs.x, Math.min(f.x, obs.x + obs.w));
+      const closestY = Math.max(obs.y, Math.min(f.y, obs.y + obs.h));
+      const dx = f.x - closestX;
+      const dy = f.y - closestY;
+      if (dx * dx + dy * dy <= 25) {
+        hitObstacle = true;
+        floatingTexts.push({
+          x: f.x,
+          y: f.y - 8,
+          text: "Blocked!",
+          color: "#94a3b8",
+          life: 0.5,
+        });
+        filaments.splice(i, 1);
+        break;
+      }
+    }
+    if (hitObstacle) continue;
 
     // 2. Fallback: Check if filament hits the loom's warp threads
     if (
