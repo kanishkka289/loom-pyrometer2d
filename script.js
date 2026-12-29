@@ -14,9 +14,16 @@ const levelCompletePanel = document.getElementById("levelCompletePanel");
 const levelResultTitle = document.getElementById("levelResultTitle");
 const levelResultStats = document.getElementById("levelResultStats");
 const retryLevelBtn = document.getElementById("retryLevelBtn");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
 const resultMenuBtn = document.getElementById("resultMenuBtn");
 
 const LEVEL_1_WEFT_GOAL = 12;
+const LEVEL_2_WEFT_GOAL = 18;
+let currentLevel = 1;
+
+function getWeftGoal() {
+  return currentLevel === 2 ? LEVEL_2_WEFT_GOAL : LEVEL_1_WEFT_GOAL;
+}
 
 // Game state: "menu" | "instructions" | "playing" | "exited" | "level_end"
 let gameState = "menu";
@@ -29,11 +36,12 @@ function setGameState(nextState) {
   levelCompletePanel.classList.toggle("hidden", nextState !== "level_end");
 }
 
-function startLevel1() {
+function startLevel(levelNum = 1) {
+  currentLevel = levelNum;
   score = 0;
   streak = 0;
   elapsedTime = 0;
-  kilnTemp = 760;
+  kilnTemp = levelNum === 2 ? 800 : 760;
   wovenWefts.length = 0;
   filaments.length = 0;
   floatingTexts.length = 0;
@@ -46,6 +54,7 @@ function startLevel1() {
   fragileCores.forEach((c) => {
     c.integrity = 100;
     c.melted = false;
+    c.protected = false;
   });
   player.x = 380;
   player.y = 470;
@@ -55,8 +64,9 @@ function startLevel1() {
   setGameState("playing");
 }
 
-playBtn.addEventListener("click", startLevel1);
-retryLevelBtn.addEventListener("click", startLevel1);
+playBtn.addEventListener("click", () => startLevel(1));
+retryLevelBtn.addEventListener("click", () => startLevel(currentLevel));
+nextLevelBtn.addEventListener("click", () => startLevel(2));
 resultMenuBtn.addEventListener("click", () => setGameState("menu"));
 instructionBtn.addEventListener("click", () => setGameState("instructions"));
 backBtn.addEventListener("click", () => setGameState("menu"));
@@ -109,12 +119,22 @@ const bumpers = [
 ];
 
 // Solid Loft Obstacles (Yarn Rack, Loom Frame Posts, Kiln Chimney)
-const obstacles = [
+const baseObstacles = [
   { x: 36, y: 250, w: 88, h: 180 },   // Yarn & Bobbin Rack
   { x: 185, y: 200, w: 18, h: 235 },  // Loom Left Post
   { x: 385, y: 200, w: 18, h: 235 },  // Loom Right Post
   { x: 650, y: 0, w: 36, h: 180 },    // Kiln Chimney
 ];
+
+// Additional Level 2 Obstacles
+const level2Obstacles = [
+  { x: 430, y: 185, w: 46, h: 42, label: "Dye Vat" },
+  { x: 470, y: 345, w: 54, h: 52, label: "Spool Crate" },
+];
+
+function getActiveObstacles() {
+  return currentLevel === 2 ? baseObstacles.concat(level2Obstacles) : baseObstacles;
+}
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -123,8 +143,8 @@ const targets = [];
 const floatingTexts = [];
 
 function spawnTarget() {
-  // Level 1 uses basic 3-color matching (Crimson, Amber, Sky)
-  const poolSize = 3;
+  // Level 1 uses 3 basic colors; Level 2 uses all 5 colors
+  const poolSize = currentLevel === 2 ? filamentColors.length : 3;
   const colorObj = filamentColors[Math.floor(Math.random() * poolSize)];
   targets.push({
     x: 225 + Math.random() * 135, // inside loom warp area
@@ -345,8 +365,9 @@ function update(dt) {
     // Node B (Firebox): heats kiln
     kilnTemp += 38 * dt;
   } else {
-    // Unregulated drift: slowly heats up
-    kilnTemp += 16 * dt;
+    // Unregulated drift: faster heat-up in Level 2
+    const driftRate = currentLevel === 2 ? 28 : 16;
+    kilnTemp += driftRate * dt;
   }
   kilnTemp = Math.max(KILN_MIN_TEMP, Math.min(KILN_MAX_TEMP, kilnTemp));
 
@@ -473,7 +494,7 @@ function update(dt) {
 
     // 1c. Check collision with Solid Obstacles (AABB vs Circle)
     let hitObstacle = false;
-    for (const obs of obstacles) {
+    for (const obs of getActiveObstacles()) {
       const closestX = Math.max(obs.x, Math.min(f.x, obs.x + obs.w));
       const closestY = Math.max(obs.y, Math.min(f.y, obs.y + obs.h));
       const dx = f.x - closestX;
@@ -528,17 +549,20 @@ function update(dt) {
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
   });
 
-  // Check Level 1 Win / Loss conditions
+  // Check Level Win / Loss conditions
   const intactCores = fragileCores.filter((c) => !c.melted).length;
-  if (wovenWefts.length >= LEVEL_1_WEFT_GOAL) {
+  const goal = getWeftGoal();
+  if (wovenWefts.length >= goal) {
     const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
     const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
-    levelResultTitle.textContent = "Level 1 Complete!";
+    levelResultTitle.textContent = `Level ${currentLevel} Complete!`;
     levelResultStats.textContent = `Score: ${score}  |  Time: ${mins}:${secs}  |  Cores Intact: ${intactCores}/3`;
+    nextLevelBtn.classList.toggle("hidden", currentLevel !== 1);
     setGameState("level_end");
   } else if (intactCores === 0) {
     levelResultTitle.textContent = "Kiln Meltdown!";
     levelResultStats.textContent = `All fragile cores melted. Final Score: ${score}`;
+    nextLevelBtn.classList.add("hidden");
     setGameState("level_end");
   }
 }
@@ -879,6 +903,20 @@ function drawLoftBackground(time) {
     ctx.lineCap = "butt";
   });
 
+  // Draw Level 2 Additional Obstacles
+  if (currentLevel === 2) {
+    level2Obstacles.forEach((obs) => {
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.fillText(obs.label, obs.x + 4, obs.y + obs.h / 2 + 4);
+    });
+  }
+
   // Zone Labels
   ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
   ctx.font = "bold 12px system-ui, sans-serif";
@@ -987,7 +1025,8 @@ function render(time) {
     const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
     const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
     const intactCores = fragileCores.filter((c) => !c.melted).length;
-    const weavePct = Math.min(1, wovenWefts.length / LEVEL_1_WEFT_GOAL);
+    const goal = getWeftGoal();
+    const weavePct = Math.min(1, wovenWefts.length / goal);
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
     ctx.fillRect(345, 10, 198, 46);
@@ -1000,7 +1039,7 @@ function render(time) {
     // Process Indicator: Weave Progress Bar
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(`L1 Weave ${wovenWefts.length}/${LEVEL_1_WEFT_GOAL}`, 355, 47);
+    ctx.fillText(`L${currentLevel} Weave ${wovenWefts.length}/${goal}`, 355, 47);
     ctx.fillStyle = "#334155";
     ctx.fillRect(425, 39, 108, 8);
     ctx.fillStyle = "#38bdf8";
@@ -1042,15 +1081,15 @@ function render(time) {
     ctx.fillStyle = tempColor;
     ctx.fillRect(barX, barY, Math.max(4, tempRatio * barW), barH);
 
-    // Draw Level 1 Objectives checklist (bottom-left)
+    // Draw Level Objectives checklist (bottom-left)
     ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
     ctx.fillRect(12, canvas.height - 96, 250, 58);
     ctx.fillStyle = "#fde68a";
     ctx.font = "bold 11px system-ui, sans-serif";
-    ctx.fillText("LEVEL 1 OBJECTIVES", 20, canvas.height - 78);
+    ctx.fillText(`LEVEL ${currentLevel} OBJECTIVES`, 20, canvas.height - 78);
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(`• Weave & Match Colors: ${wovenWefts.length}/${LEVEL_1_WEFT_GOAL}`, 20, canvas.height - 61);
+    ctx.fillText(`• Weave & Match Colors: ${wovenWefts.length}/${goal}`, 20, canvas.height - 61);
     ctx.fillText(`• Protect Fragile Cores: ${intactCores}/3 Intact`, 20, canvas.height - 46);
 
     // Draw helper text
