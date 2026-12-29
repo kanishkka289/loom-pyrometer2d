@@ -19,6 +19,7 @@ const resultMenuBtn = document.getElementById("resultMenuBtn");
 
 const LEVEL_1_WEFT_GOAL = 12;
 const LEVEL_2_WEFT_GOAL = 18;
+const LEVEL_2_TIME_LIMIT = 75; // seconds
 let currentLevel = 1;
 
 function getWeftGoal() {
@@ -338,11 +339,15 @@ function update(dt) {
   player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
 
-  // Animate Moving Tangled Warp Threads & check player collision
+  // Animate Moving Tangled Warp Threads & Level 2 Moving Dye Vat
+  const speedMult = currentLevel === 2 ? 1.35 : 1.0;
+  if (currentLevel === 2) {
+    level2Obstacles[0].x = 430 + Math.sin(elapsedTime * 1.6) * 38;
+  }
   const playerCX = player.x + player.size / 2;
   const playerCY = player.y + player.size / 2;
   tangledThreads.forEach((thread) => {
-    thread.y = thread.baseY + Math.sin(elapsedTime * thread.speed + thread.phase) * thread.amp;
+    thread.y = thread.baseY + Math.sin(elapsedTime * thread.speed * speedMult + thread.phase) * thread.amp;
     const dist = Math.hypot(playerCX - thread.x, playerCY - thread.y);
     if (dist < thread.radius + player.size / 2) {
       player.vx *= 0.5;
@@ -598,6 +603,11 @@ function update(dt) {
   } else if (intactCores === 0) {
     levelResultTitle.textContent = "Kiln Meltdown!";
     levelResultStats.textContent = `All fragile cores melted. Final Score: ${score}`;
+    nextLevelBtn.classList.add("hidden");
+    setGameState("level_end");
+  } else if (currentLevel === 2 && elapsedTime >= LEVEL_2_TIME_LIMIT) {
+    levelResultTitle.textContent = "Time's Up!";
+    levelResultStats.textContent = `Level 2 time limit reached. Wefts: ${wovenWefts.length}/${goal}  |  Score: ${score}`;
     nextLevelBtn.classList.add("hidden");
     setGameState("level_end");
   }
@@ -1082,17 +1092,18 @@ function render(time) {
     });
 
     // Draw HUD: Timer & Process Indicators (Top-Center)
-    const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
-    const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
+    const displayTime = currentLevel === 2 ? Math.max(0, LEVEL_2_TIME_LIMIT - elapsedTime) : elapsedTime;
+    const mins = String(Math.floor(displayTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(displayTime % 60)).padStart(2, "0");
     const intactCores = fragileCores.filter((c) => !c.melted).length;
     const goal = getWeftGoal();
     const weavePct = Math.min(1, wovenWefts.length / goal);
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
     ctx.fillRect(345, 10, 198, 46);
-    ctx.fillStyle = "#fef3c7";
+    ctx.fillStyle = currentLevel === 2 && displayTime <= 15 ? "#f87171" : "#fef3c7";
     ctx.font = "bold 13px system-ui, sans-serif";
-    ctx.fillText(`Time ${mins}:${secs}`, 355, 28);
+    ctx.fillText(`${currentLevel === 2 ? "Left" : "Time"} ${mins}:${secs}`, 355, 28);
     ctx.fillStyle = intactCores === 3 ? "#34d399" : intactCores > 0 ? "#fbbf24" : "#f87171";
     ctx.fillText(`Cores ${intactCores}/3`, 455, 28);
 
