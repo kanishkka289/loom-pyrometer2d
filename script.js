@@ -193,6 +193,10 @@ window.addEventListener("keydown", (e) => {
     keys.clear();
     return;
   }
+  if (e.code === "KeyR" && (gameState === "playing" || gameState === "level_end")) {
+    startLevel(currentLevel);
+    return;
+  }
   if (gameState === "playing") {
     if (e.code === "Space") {
       e.preventDefault();
@@ -596,18 +600,19 @@ function update(dt) {
   if (wovenWefts.length >= goal) {
     const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
     const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
-    levelResultTitle.textContent = `Level ${currentLevel} Complete!`;
+    levelResultTitle.textContent =
+      currentLevel === 2 ? "Victory! Master Weaver!" : "Level 1 Complete!";
     levelResultStats.textContent = `Score: ${score}  |  Time: ${mins}:${secs}  |  Cores Intact: ${intactCores}/3`;
     nextLevelBtn.classList.toggle("hidden", currentLevel !== 1);
     setGameState("level_end");
   } else if (intactCores === 0) {
-    levelResultTitle.textContent = "Kiln Meltdown!";
-    levelResultStats.textContent = `All fragile cores melted. Final Score: ${score}`;
+    levelResultTitle.textContent = "Game Over: Kiln Meltdown!";
+    levelResultStats.textContent = `All fragile cores melted. Final Score: ${score} (Press R to Instant Restart)`;
     nextLevelBtn.classList.add("hidden");
     setGameState("level_end");
   } else if (currentLevel === 2 && elapsedTime >= LEVEL_2_TIME_LIMIT) {
-    levelResultTitle.textContent = "Time's Up!";
-    levelResultStats.textContent = `Level 2 time limit reached. Wefts: ${wovenWefts.length}/${goal}  |  Score: ${score}`;
+    levelResultTitle.textContent = "Game Over: Time's Up!";
+    levelResultStats.textContent = `Time limit reached. Wefts: ${wovenWefts.length}/${goal}  |  Score: ${score} (Press R to Instant Restart)`;
     nextLevelBtn.classList.add("hidden");
     setGameState("level_end");
   }
@@ -1167,7 +1172,7 @@ function render(time) {
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "13px system-ui, sans-serif";
     ctx.fillText(
-      "Move: WASD/Click  |  Launch: Space/Right-Click  |  Color: 1-5 or Q/E  |  Esc: Menu",
+      "Move: WASD/Click  |  Launch: Space/Right-Click  |  Color: 1-5  |  R: Instant Restart  |  Esc: Menu",
       16,
       canvas.height - 16
     );
