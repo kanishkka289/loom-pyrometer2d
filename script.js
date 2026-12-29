@@ -44,6 +44,11 @@ const wovenWefts = []; // { y, color }
 let shuttleBurst = 0; // 0..1 animation progress when a filament hits the loom
 let mousePos = { x: 280, y: 300 };
 
+// Two-Node Pyrometer System (Kiln Zone)
+const pyrometerNodes = [
+  { id: "A", label: "Node A", x: 615, y: 235, radius: 14, active: false, cooldown: 0 },
+  { id: "B", label: "Node B", x: 720, y: 315, radius: 14, active: false, cooldown: 0 },
+];
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -238,6 +243,25 @@ function update(dt) {
   player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
 
+  // Update Two-Node Pyrometer proximity activation
+  const playerCenterX = player.x + player.size / 2;
+  const playerCenterY = player.y + player.size / 2;
+  pyrometerNodes.forEach((node) => {
+    if (node.cooldown > 0) node.cooldown = Math.max(0, node.cooldown - dt);
+    const dist = Math.hypot(playerCenterX - node.x, playerCenterY - node.y);
+    if (dist <= node.radius + 28 && node.cooldown === 0) {
+      node.active = !node.active;
+      node.cooldown = 0.6;
+      floatingTexts.push({
+        x: node.x,
+        y: node.y - 16,
+        text: `${node.label}: ${node.active ? "ON" : "OFF"}`,
+        color: node.active ? "#34d399" : "#94a3b8",
+        life: 0.9,
+      });
+    }
+  });
+
   // Update launched filaments & check target / loom warp collision
   const loomWarp = { left: 209, right: 379, top: 218, bottom: 385 };
   for (let i = filaments.length - 1; i >= 0; i--) {
@@ -286,6 +310,25 @@ function update(dt) {
       }
     }
     if (hitTarget) continue;
+
+    // 1b. Check collision with Pyrometer Nodes
+    let hitNode = false;
+    for (const node of pyrometerNodes) {
+      if (Math.hypot(f.x - node.x, f.y - node.y) <= node.radius + 6) {
+        hitNode = true;
+        node.active = !node.active;
+        floatingTexts.push({
+          x: node.x,
+          y: node.y - 16,
+          text: `${node.label}: ${node.active ? "ON" : "OFF"}`,
+          color: node.active ? "#34d399" : "#94a3b8",
+          life: 0.9,
+        });
+        filaments.splice(i, 1);
+        break;
+      }
+    }
+    if (hitNode) continue;
 
     // 2. Fallback: Check if filament hits the loom's warp threads
     if (
@@ -537,6 +580,55 @@ function drawLoftBackground(time) {
   ctx.beginPath();
   ctx.arc(kilnX + 92, kilnY + 225, 22, Math.PI, 0);
   ctx.fill();
+
+  // Draw Two-Node Pyrometer System & Activation Indicators (Kiln Zone)
+  const bothActive = pyrometerNodes[0].active && pyrometerNodes[1].active;
+  ctx.strokeStyle = bothActive ? "rgba(52, 211, 153, 0.85)" : "rgba(148, 163, 184, 0.3)";
+  ctx.lineWidth = bothActive ? 3 : 1.5;
+  ctx.setLineDash(bothActive ? [] : [5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(pyrometerNodes[0].x, pyrometerNodes[0].y);
+  ctx.lineTo(pyrometerNodes[1].x, pyrometerNodes[1].y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  pyrometerNodes.forEach((node) => {
+    // Outer activation ring
+    if (node.active) {
+      const pulse = 3 + Math.sin(time * 6) * 2;
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.7)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Node housing
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = node.active ? "#34d399" : "#64748b";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Activation LED indicator
+    ctx.fillStyle = node.active ? "#10b981" : "#475569";
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Node label & status
+    ctx.fillStyle = node.active ? "#a7f3d0" : "#cbd5e1";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText(`${node.label} [${node.active ? "ON" : "OFF"}]`, node.x - 28, node.y - 20);
+  });
+
+  if (bothActive) {
+    ctx.fillStyle = "#34d399";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText("PYROMETER LINK: ACTIVE", 590, 165);
+  }
 
   // Zone Labels
   ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
