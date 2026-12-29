@@ -10,8 +10,15 @@ const instructionBtn = document.getElementById("instructionBtn");
 const exitBtn = document.getElementById("exitBtn");
 const backBtn = document.getElementById("backBtn");
 const reopenBtn = document.getElementById("reopenBtn");
+const levelCompletePanel = document.getElementById("levelCompletePanel");
+const levelResultTitle = document.getElementById("levelResultTitle");
+const levelResultStats = document.getElementById("levelResultStats");
+const retryLevelBtn = document.getElementById("retryLevelBtn");
+const resultMenuBtn = document.getElementById("resultMenuBtn");
 
-// Game state: "menu" | "instructions" | "playing" | "exited"
+const LEVEL_1_WEFT_GOAL = 12;
+
+// Game state: "menu" | "instructions" | "playing" | "exited" | "level_end"
 let gameState = "menu";
 
 function setGameState(nextState) {
@@ -19,9 +26,38 @@ function setGameState(nextState) {
   mainMenu.classList.toggle("hidden", nextState !== "menu");
   instructionPanel.classList.toggle("hidden", nextState !== "instructions");
   exitPanel.classList.toggle("hidden", nextState !== "exited");
+  levelCompletePanel.classList.toggle("hidden", nextState !== "level_end");
 }
 
-playBtn.addEventListener("click", () => setGameState("playing"));
+function startLevel1() {
+  score = 0;
+  streak = 0;
+  elapsedTime = 0;
+  kilnTemp = 760;
+  wovenWefts.length = 0;
+  filaments.length = 0;
+  floatingTexts.length = 0;
+  targets.length = 0;
+  for (let i = 0; i < 3; i++) spawnTarget();
+  pyrometerNodes.forEach((n) => {
+    n.active = false;
+    n.cooldown = 0;
+  });
+  fragileCores.forEach((c) => {
+    c.integrity = 100;
+    c.melted = false;
+  });
+  player.x = 380;
+  player.y = 470;
+  player.vx = 0;
+  player.vy = 0;
+  player.target = null;
+  setGameState("playing");
+}
+
+playBtn.addEventListener("click", startLevel1);
+retryLevelBtn.addEventListener("click", startLevel1);
+resultMenuBtn.addEventListener("click", () => setGameState("menu"));
 instructionBtn.addEventListener("click", () => setGameState("instructions"));
 backBtn.addEventListener("click", () => setGameState("menu"));
 exitBtn.addEventListener("click", () => setGameState("exited"));
@@ -485,6 +521,20 @@ function update(dt) {
   bumpers.forEach((b) => {
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
   });
+
+  // Check Level 1 Win / Loss conditions
+  const intactCores = fragileCores.filter((c) => !c.melted).length;
+  if (wovenWefts.length >= LEVEL_1_WEFT_GOAL) {
+    const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
+    levelResultTitle.textContent = "Level 1 Complete!";
+    levelResultStats.textContent = `Score: ${score}  |  Time: ${mins}:${secs}  |  Cores Intact: ${intactCores}/3`;
+    setGameState("level_end");
+  } else if (intactCores === 0) {
+    levelResultTitle.textContent = "Kiln Meltdown!";
+    levelResultStats.textContent = `All fragile cores melted. Final Score: ${score}`;
+    setGameState("level_end");
+  }
 }
 
 /**
@@ -922,7 +972,7 @@ function render(time) {
     const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
     const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
     const intactCores = fragileCores.filter((c) => !c.melted).length;
-    const weavePct = Math.min(1, wovenWefts.length / 24);
+    const weavePct = Math.min(1, wovenWefts.length / LEVEL_1_WEFT_GOAL);
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
     ctx.fillRect(345, 10, 198, 46);
@@ -935,7 +985,7 @@ function render(time) {
     // Process Indicator: Weave Progress Bar
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(`Weave ${wovenWefts.length}/24`, 355, 47);
+    ctx.fillText(`L1 Weave ${wovenWefts.length}/${LEVEL_1_WEFT_GOAL}`, 355, 47);
     ctx.fillStyle = "#334155";
     ctx.fillRect(425, 39, 108, 8);
     ctx.fillStyle = "#38bdf8";
