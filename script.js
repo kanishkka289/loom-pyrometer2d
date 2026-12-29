@@ -31,12 +31,40 @@ reopenBtn.addEventListener("click", () => setGameState("menu"));
 const keys = new Set();
 
 // Shuttle - Weft & Filament Launching state
-const filamentColors = ["#e11d48", "#f59e0b", "#38bdf8", "#10b981", "#a855f7"];
-let colorIndex = 0;
+const filamentColors = [
+  { name: "Crimson", hex: "#e11d48" },
+  { name: "Amber", hex: "#f59e0b" },
+  { name: "Sky", hex: "#38bdf8" },
+  { name: "Emerald", hex: "#10b981" },
+  { name: "Violet", hex: "#a855f7" },
+];
+let activeColorIndex = 0;
 const filaments = [];
 const wovenWefts = []; // { y, color }
 let shuttleBurst = 0; // 0..1 animation progress when a filament hits the loom
 let mousePos = { x: 280, y: 300 };
+
+// Color-matching targets & score state
+let score = 0;
+let streak = 0;
+const targets = [];
+const floatingTexts = [];
+
+function spawnTarget() {
+  const colorObj = filamentColors[Math.floor(Math.random() * filamentColors.length)];
+  targets.push({
+    x: 225 + Math.random() * 135, // inside loom warp area
+    y: 230 + Math.random() * 140,
+    radius: 14,
+    color: colorObj.hex,
+    colorName: colorObj.name,
+  });
+}
+
+// Initialize 3 color targets
+for (let i = 0; i < 3; i++) {
+  spawnTarget();
+}
 
 function launchFilament() {
   if (gameState !== "playing") return;
@@ -46,17 +74,17 @@ function launchFilament() {
   const dy = mousePos.y - startY;
   const dist = Math.hypot(dx, dy) || 1;
   const speed = 520;
+  const activeColor = filamentColors[activeColorIndex];
 
   filaments.push({
     x: startX,
     y: startY,
     vx: (dx / dist) * speed,
     vy: (dy / dist) * speed,
-    color: filamentColors[colorIndex % filamentColors.length],
+    color: activeColor.hex,
     trail: [{ x: startX, y: startY }],
     life: 2.0,
   });
-  colorIndex++;
 }
 
 window.addEventListener("keydown", (e) => {
@@ -65,10 +93,24 @@ window.addEventListener("keydown", (e) => {
     keys.clear();
     return;
   }
-  if (e.code === "Space" && gameState === "playing") {
-    e.preventDefault();
-    launchFilament();
-    return;
+  if (gameState === "playing") {
+    if (e.code === "Space") {
+      e.preventDefault();
+      launchFilament();
+      return;
+    }
+    if (e.key >= "1" && e.key <= "5") {
+      activeColorIndex = Number(e.key) - 1;
+      return;
+    }
+    if (e.code === "KeyQ") {
+      activeColorIndex = (activeColorIndex - 1 + filamentColors.length) % filamentColors.length;
+      return;
+    }
+    if (e.code === "KeyE") {
+      activeColorIndex = (activeColorIndex + 1) % filamentColors.length;
+      return;
+    }
   }
   keys.add(e.code);
 });
@@ -196,7 +238,7 @@ function update(dt) {
   player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
 
-  // Update launched filaments & check loom warp collision
+  // Update launched filaments & check target / loom warp collision
   const loomWarp = { left: 209, right: 379, top: 218, bottom: 385 };
   for (let i = filaments.length - 1; i >= 0; i--) {
     const f = filaments[i];
@@ -206,7 +248,46 @@ function update(dt) {
     f.trail.push({ x: f.x, y: f.y });
     if (f.trail.length > 14) f.trail.shift();
 
-    // Check if filament hits the loom's warp threads
+    // 1. Check collision with color targets
+    let hitTarget = false;
+    for (let t = targets.length - 1; t >= 0; t--) {
+      const target = targets[t];
+      const dist = Math.hypot(f.x - target.x, f.y - target.y);
+      if (dist <= target.radius + 6) {
+        hitTarget = true;
+        if (f.color === target.color) {
+          streak++;
+          const points = 100 * streak;
+          score += points;
+          wovenWefts.push({ y: target.y, color: f.color });
+          if (wovenWefts.length > 24) wovenWefts.shift();
+          shuttleBurst = 1;
+          floatingTexts.push({
+            x: target.x,
+            y: target.y - 10,
+            text: `+${points} Match!`,
+            color: "#fde047",
+            life: 1.0,
+          });
+          targets.splice(t, 1);
+          spawnTarget();
+        } else {
+          streak = 0;
+          floatingTexts.push({
+            x: target.x,
+            y: target.y - 10,
+            text: "Color Mismatch!",
+            color: "#f87171",
+            life: 1.0,
+          });
+        }
+        filaments.splice(i, 1);
+        break;
+      }
+    }
+    if (hitTarget) continue;
+
+    // 2. Fallback: Check if filament hits the loom's warp threads
     if (
       f.x >= loomWarp.left &&
       f.x <= loomWarp.right &&
@@ -222,6 +303,14 @@ function update(dt) {
 
     if (f.life <= 0 || f.x < 0 || f.x > canvas.width || f.y < 0 || f.y > canvas.height) {
       filaments.splice(i, 1);
+    }
+  }
+
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    floatingTexts[i].y -= 28 * dt;
+    floatingTexts[i].life -= dt;
+    if (floatingTexts[i].life <= 0) {
+      floatingTexts.splice(i, 1);
     }
   }
 
@@ -468,6 +557,21 @@ function render(time) {
 
   // Draw player when playing
   if (gameState === "playing") {
+    // Draw color-matching targets on the loom
+    targets.forEach((target) => {
+      const pulse = 2 + Math.sin(time * 5) * 2;
+      ctx.strokeStyle = target.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, target.radius + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = target.color;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, target.radius - 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
     // Draw mouse target indicator if active
     if (player.target) {
       ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
@@ -501,15 +605,45 @@ function render(time) {
       ctx.fill();
     });
 
-    // Draw player
+    // Draw player with active filament color indicator
     ctx.fillStyle = player.color;
     ctx.fillRect(player.x, player.y, player.size, player.size);
+    ctx.fillStyle = filamentColors[activeColorIndex].hex;
+    ctx.fillRect(player.x + 10, player.y + 10, player.size - 20, player.size - 20);
+
+    // Draw floating match/mismatch feedback
+    floatingTexts.forEach((ft) => {
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.fillStyle = ft.color;
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillText(ft.text, ft.x - 30, ft.y);
+      ctx.globalAlpha = 1;
+    });
+
+    // Draw HUD: Score, Streak & Color Swatches
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.fillRect(12, 10, 350, 34);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.fillText(`Score: ${score}  |  Streak: ${streak}x`, 22, 32);
+
+    filamentColors.forEach((c, idx) => {
+      const sx = 215 + idx * 28;
+      const sy = 17;
+      ctx.fillStyle = c.hex;
+      ctx.fillRect(sx, sy, 20, 20);
+      if (idx === activeColorIndex) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(sx - 2, sy - 2, 24, 24);
+      }
+    });
 
     // Draw helper text
     ctx.fillStyle = "#e2e8f0";
-    ctx.font = "14px system-ui, sans-serif";
+    ctx.font = "13px system-ui, sans-serif";
     ctx.fillText(
-      "Move: WASD/Arrows or Left-Click  |  Launch Filament: Space or Right-Click  |  Esc: Menu",
+      "Move: WASD/Click  |  Launch: Space/Right-Click  |  Color: 1-5 or Q/E  |  Esc: Menu",
       16,
       canvas.height - 16
     );
