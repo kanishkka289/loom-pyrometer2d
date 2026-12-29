@@ -132,6 +132,11 @@ const level2Obstacles = [
   { x: 470, y: 345, w: 54, h: 52, label: "Spool Crate" },
 ];
 
+// Moving Tangled Warp Threads (Animated Hazards)
+const tangledThreads = [
+  { x: 425, baseY: 270, y: 270, amp: 55, speed: 2.1, phase: 0, radius: 15 },
+  { x: 505, baseY: 220, y: 220, amp: 65, speed: 1.7, phase: 2.1, radius: 15 },
+];
 function getActiveObstacles() {
   return currentLevel === 2 ? baseObstacles.concat(level2Obstacles) : baseObstacles;
 }
@@ -333,6 +338,18 @@ function update(dt) {
   player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
 
+  // Animate Moving Tangled Warp Threads & check player collision
+  const playerCX = player.x + player.size / 2;
+  const playerCY = player.y + player.size / 2;
+  tangledThreads.forEach((thread) => {
+    thread.y = thread.baseY + Math.sin(elapsedTime * thread.speed + thread.phase) * thread.amp;
+    const dist = Math.hypot(playerCX - thread.x, playerCY - thread.y);
+    if (dist < thread.radius + player.size / 2) {
+      player.vx *= 0.5;
+      player.vy *= 0.5;
+    }
+  });
+
   // Update Two-Node Pyrometer proximity activation
   const playerCenterX = player.x + player.size / 2;
   const playerCenterY = player.y + player.size / 2;
@@ -513,6 +530,25 @@ function update(dt) {
       }
     }
     if (hitObstacle) continue;
+
+    // 1d. Check collision with Moving Tangled Warp Threads
+    let hitThread = false;
+    for (const thread of tangledThreads) {
+      if (Math.hypot(f.x - thread.x, f.y - thread.y) <= thread.radius + 5) {
+        hitThread = true;
+        streak = 0;
+        floatingTexts.push({
+          x: thread.x,
+          y: thread.y - 12,
+          text: "Tangled!",
+          color: "#fb923c",
+          life: 0.75,
+        });
+        filaments.splice(i, 1);
+        break;
+      }
+    }
+    if (hitThread) continue;
 
     // 2. Fallback: Check if filament hits the loom's warp threads
     if (
@@ -933,6 +969,30 @@ function render(time) {
 
   // Draw 2D tapestry weaving loft background
   drawLoftBackground(time);
+
+  // Draw Moving Tangled Warp Threads
+  tangledThreads.forEach((thread) => {
+    ctx.save();
+    ctx.translate(thread.x, thread.y);
+    ctx.rotate(elapsedTime * 1.8 + thread.phase);
+
+    // Knotted yarn strands
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 2.5;
+    for (let a = 0; a < 3; a++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, thread.radius, thread.radius * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Center knot
+    ctx.fillStyle = "#fde047";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
 
   // Draw player when playing
   if (gameState === "playing") {
