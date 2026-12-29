@@ -1,6 +1,57 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// Procedural Web Audio API Engine (Background Music + SFX)
+const AudioEngine = {
+  ctx: null,
+  muted: false,
+  musicTimer: null,
+  step: 0,
+
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume();
+    }
+  },
+
+  tone(freq, duration, type = "sine", vol = 0.08) {
+    if (this.muted || !this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + duration);
+  },
+
+  startMusic() {
+    this.init();
+    if (this.musicTimer) return;
+    const notes = [220, 261.63, 329.63, 392, 329.63, 261.63];
+    this.musicTimer = setInterval(() => {
+      if (this.muted || gameState !== "playing") return;
+      const note = notes[this.step % notes.length];
+      this.tone(note, 0.45, "triangle", 0.035);
+      this.step++;
+    }, 480);
+  },
+
+  playLaunch() { this.tone(520, 0.12, "sine", 0.07); },
+  playMatch() { this.tone(660, 0.14, "triangle", 0.09); setTimeout(() => this.tone(880, 0.18, "triangle", 0.08), 70); },
+  playMismatch() { this.tone(170, 0.18, "sawtooth", 0.06); },
+  playBounce() { this.tone(740, 0.09, "square", 0.04); },
+  playNodeToggle() { this.tone(440, 0.1, "sine", 0.07); },
+  playVictory() { [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => this.tone(n, 0.25, "triangle", 0.09), i * 110)); },
+  playGameOver() { [330, 277, 220].forEach((n, i) => setTimeout(() => this.tone(n, 0.28, "sawtooth", 0.07), i * 140)); },
+};
+
 // Menu & UI elements
 const mainMenu = document.getElementById("mainMenu");
 const instructionPanel = document.getElementById("instructionPanel");
@@ -62,6 +113,7 @@ function startLevel(levelNum = 1) {
   player.vx = 0;
   player.vy = 0;
   player.target = null;
+  AudioEngine.startMusic();
   setGameState("playing");
 }
 
@@ -147,6 +199,22 @@ let streak = 0;
 let elapsedTime = 0; // seconds in active play
 const targets = [];
 const floatingTexts = [];
+const particles = [];
+
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 140;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      life: 0.45 + Math.random() * 0.25,
+    });
+  }
+}
 
 function spawnTarget() {
   // Level 1 uses 3 basic colors; Level 2 uses all 5 colors
@@ -185,6 +253,7 @@ function launchFilament() {
     trail: [{ x: startX, y: startY }],
     life: 2.0,
   });
+  AudioEngine.playLaunch();
 }
 
 window.addEventListener("keydown", (e) => {
@@ -195,6 +264,10 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyR" && (gameState === "playing" || gameState === "level_end")) {
     startLevel(currentLevel);
+    return;
+  }
+  if (e.code === "KeyM") {
+    AudioEngine.muted = !AudioEngine.muted;
     return;
   }
   if (gameState === "playing") {
@@ -453,6 +526,8 @@ function update(dt) {
           f.x = closestX + nx * 7.5;
           f.y = closestY + ny * 7.5;
           b.flash = 1;
+          AudioEngine.playBounce();
+          spawnParticles(closestX, closestY, "#fde047", 6);
         }
       }
     }
@@ -474,6 +549,8 @@ function update(dt) {
           wovenWefts.push({ y: target.y, color: f.color });
           if (wovenWefts.length > 24) wovenWefts.shift();
           shuttleBurst = 1;
+          AudioEngine.playMatch();
+          spawnParticles(target.x, target.y, f.color, 14);
           floatingTexts.push({
             x: target.x,
             y: target.y - 10,
@@ -485,6 +562,7 @@ function update(dt) {
           spawnTarget();
         } else {
           streak = 0;
+          AudioEngine.playMismatch();
           floatingTexts.push({
             x: target.x,
             y: target.y - 10,
@@ -505,6 +583,8 @@ function update(dt) {
       if (Math.hypot(f.x - node.x, f.y - node.y) <= node.radius + 6) {
         hitNode = true;
         node.active = !node.active;
+        AudioEngine.playNodeToggle();
+        spawnParticles(node.x, node.y, "#34d399", 8);
         floatingTexts.push({
           x: node.x,
           y: node.y - 16,
@@ -586,6 +666,14 @@ function update(dt) {
     }
   }
 
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
   if (shuttleBurst > 0) {
     shuttleBurst = Math.max(0, shuttleBurst - dt * 2.5);
   }
@@ -604,16 +692,19 @@ function update(dt) {
       currentLevel === 2 ? "Victory! Master Weaver!" : "Level 1 Complete!";
     levelResultStats.textContent = `Score: ${score}  |  Time: ${mins}:${secs}  |  Cores Intact: ${intactCores}/3`;
     nextLevelBtn.classList.toggle("hidden", currentLevel !== 1);
+    AudioEngine.playVictory();
     setGameState("level_end");
   } else if (intactCores === 0) {
     levelResultTitle.textContent = "Game Over: Kiln Meltdown!";
     levelResultStats.textContent = `All fragile cores melted. Final Score: ${score} (Press R to Instant Restart)`;
     nextLevelBtn.classList.add("hidden");
+    AudioEngine.playGameOver();
     setGameState("level_end");
   } else if (currentLevel === 2 && elapsedTime >= LEVEL_2_TIME_LIMIT) {
     levelResultTitle.textContent = "Game Over: Time's Up!";
     levelResultStats.textContent = `Time limit reached. Wefts: ${wovenWefts.length}/${goal}  |  Score: ${score} (Press R to Instant Restart)`;
     nextLevelBtn.classList.add("hidden");
+    AudioEngine.playGameOver();
     setGameState("level_end");
   }
 }
@@ -1059,6 +1150,16 @@ function render(time) {
       ctx.fill();
     });
 
+    // Draw impact particles
+    particles.forEach((p) => {
+      ctx.globalAlpha = Math.max(0, p.life * 1.5);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
     // Draw player with active filament color indicator
     ctx.fillStyle = player.color;
     ctx.fillRect(player.x, player.y, player.size, player.size);
@@ -1172,7 +1273,7 @@ function render(time) {
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "13px system-ui, sans-serif";
     ctx.fillText(
-      "Move: WASD/Click  |  Launch: Space/Right-Click  |  Color: 1-5  |  R: Instant Restart  |  Esc: Menu",
+      "Move: WASD/Click  |  Launch: Space/Right-Click  |  Color: 1-5  |  R: Restart  |  M: Mute  |  Esc: Menu",
       16,
       canvas.height - 16
     );
