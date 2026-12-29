@@ -9,6 +9,39 @@
 <body>
   <main class="game-container">
     <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <div id="mainMenu" class="overlay">
+      <div class="menu-card">
+        <h1 class="game-title">Loom &amp; Kiln</h1>
+        <p class="game-subtitle">Tapestry Weaving Loft</p>
+        <div class="menu-buttons">
+          <button id="playBtn" class="menu-btn primary">Play</button>
+          <button id="instructionBtn" class="menu-btn">Instruction</button>
+          <button id="exitBtn" class="menu-btn danger">Exit</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="instructionPanel" class="overlay hidden">
+      <div class="menu-card">
+        <h2 class="panel-title">Instructions</h2>
+        <ul class="instruction-list">
+          <li><strong>Move:</strong> Use <code>WASD</code> or <code>Arrow Keys</code> to explore the loft.</li>
+          <li><strong>Weaving Zone:</strong> Tend the tapestry loom and yarn bobbins on the left.</li>
+          <li><strong>Kiln Zone:</strong> Monitor the dye kiln and firebox on the right.</li>
+          <li><strong>Pause / Menu:</strong> Press <code>Esc</code> anytime to return to the main menu.</li>
+        </ul>
+        <button id="backBtn" class="menu-btn primary">Back to Menu</button>
+      </div>
+    </div>
+
+    <div id="exitPanel" class="overlay hidden">
+      <div class="menu-card">
+        <h2 class="panel-title">Session Ended</h2>
+        <p class="game-subtitle">Thanks for visiting the weaving loft.</p>
+        <button id="reopenBtn" class="menu-btn primary">Return to Menu</button>
+      </div>
+    </div>
   </main>
 
   <script src="script.js"></script>

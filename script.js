@@ -1,10 +1,41 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// Menu & UI elements
+const mainMenu = document.getElementById("mainMenu");
+const instructionPanel = document.getElementById("instructionPanel");
+const exitPanel = document.getElementById("exitPanel");
+const playBtn = document.getElementById("playBtn");
+const instructionBtn = document.getElementById("instructionBtn");
+const exitBtn = document.getElementById("exitBtn");
+const backBtn = document.getElementById("backBtn");
+const reopenBtn = document.getElementById("reopenBtn");
+
+// Game state: "menu" | "instructions" | "playing" | "exited"
+let gameState = "menu";
+
+function setGameState(nextState) {
+  gameState = nextState;
+  mainMenu.classList.toggle("hidden", nextState !== "menu");
+  instructionPanel.classList.toggle("hidden", nextState !== "instructions");
+  exitPanel.classList.toggle("hidden", nextState !== "exited");
+}
+
+playBtn.addEventListener("click", () => setGameState("playing"));
+instructionBtn.addEventListener("click", () => setGameState("instructions"));
+backBtn.addEventListener("click", () => setGameState("menu"));
+exitBtn.addEventListener("click", () => setGameState("exited"));
+reopenBtn.addEventListener("click", () => setGameState("menu"));
+
 // Input state
 const keys = new Set();
 
 window.addEventListener("keydown", (e) => {
+  if (e.code === "Escape" && (gameState === "playing" || gameState === "instructions")) {
+    setGameState("menu");
+    keys.clear();
+    return;
+  }
   keys.add(e.code);
 });
 
@@ -276,14 +307,16 @@ function render(time) {
   // Draw 2D tapestry weaving loft background
   drawLoftBackground(time);
 
-  // Draw player
-  ctx.fillStyle = player.color;
-  ctx.fillRect(player.x, player.y, player.size, player.size);
+  // Draw player when playing
+  if (gameState === "playing") {
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x, player.y, player.size, player.size);
 
-  // Draw helper text
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Use WASD or Arrow Keys to move", 16, canvas.height - 16);
+    // Draw helper text
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Use WASD or Arrow Keys to move  |  Esc: Menu", 16, canvas.height - 16);
+  }
 }
 
 /**
@@ -294,7 +327,9 @@ function gameLoop(timestamp) {
   const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
   lastTime = timestamp;
 
-  update(dt);
+  if (gameState === "playing") {
+    update(dt);
+  }
   render(timestamp / 1000);
 
   requestAnimationFrame(gameLoop);
