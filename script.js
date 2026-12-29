@@ -57,6 +57,13 @@ const KILN_MAX_TEMP = 1100;
 const KILN_OPT_LOW = 700;
 const KILN_OPT_HIGH = 850;
 const KILN_TARGET_TEMP = 775;
+
+// Fragile Cores with Temperature Limits & Melting Conditions
+const fragileCores = [
+  { name: "Silk Core", x: 560, y: 385, radius: 13, maxTemp: 820, integrity: 100, melted: false },
+  { name: "Glass Core", x: 665, y: 395, radius: 13, maxTemp: 860, integrity: 100, melted: false },
+  { name: "Ceramic Core", x: 760, y: 385, radius: 13, maxTemp: 900, integrity: 100, melted: false },
+];
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -287,6 +294,28 @@ function update(dt) {
     kilnTemp += 16 * dt;
   }
   kilnTemp = Math.max(KILN_MIN_TEMP, Math.min(KILN_MAX_TEMP, kilnTemp));
+
+  // Update Fragile Cores & Melting Conditions
+  fragileCores.forEach((core) => {
+    if (core.melted) return;
+    if (kilnTemp > core.maxTemp) {
+      const excess = kilnTemp - core.maxTemp;
+      core.integrity = Math.max(0, core.integrity - (8 + excess * 0.35) * dt);
+      if (core.integrity <= 0) {
+        core.melted = true;
+        score = Math.max(0, score - 150);
+        floatingTexts.push({
+          x: core.x,
+          y: core.y - 20,
+          text: `${core.name} MELTED!`,
+          color: "#ef4444",
+          life: 1.4,
+        });
+      }
+    } else if (core.integrity < 100) {
+      core.integrity = Math.min(100, core.integrity + 4 * dt);
+    }
+  });
 
   // Update launched filaments & check target / loom warp collision
   const loomWarp = { left: 209, right: 379, top: 218, bottom: 385 };
@@ -655,6 +684,44 @@ function drawLoftBackground(time) {
     ctx.font = "bold 12px system-ui, sans-serif";
     ctx.fillText("PYROMETER LINK: ACTIVE", 590, 165);
   }
+
+  // Draw Fragile Cores with Temperature Limits & Integrity Bars
+  fragileCores.forEach((core) => {
+    const overheating = !core.melted && kilnTemp > core.maxTemp;
+
+    if (core.melted) {
+      // Melted slag puddle
+      ctx.fillStyle = "#451a03";
+      ctx.beginPath();
+      ctx.ellipse(core.x, core.y + 6, 16, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f87171";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.fillText("MELTED", core.x - 19, core.y - 8);
+      return;
+    }
+
+    // Core body
+    ctx.fillStyle = overheating ? "#ef4444" : "#38bdf8";
+    ctx.strokeStyle = overheating ? "#fef08a" : "#e2e8f0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, core.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Integrity bar
+    const barW = 34;
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(core.x - barW / 2, core.y - 24, barW, 5);
+    ctx.fillStyle = core.integrity > 50 ? "#34d399" : core.integrity > 25 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(core.x - barW / 2, core.y - 24, (core.integrity / 100) * barW, 5);
+
+    // Temp limit label
+    ctx.fillStyle = overheating ? "#fca5a5" : "#cbd5e1";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.fillText(`${core.maxTemp}°C`, core.x - 14, core.y + 24);
+  });
 
   // Zone Labels
   ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
