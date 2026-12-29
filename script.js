@@ -82,6 +82,7 @@ const obstacles = [
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
+let elapsedTime = 0; // seconds in active play
 const targets = [];
 const floatingTexts = [];
 
@@ -219,6 +220,7 @@ let lastTime = 0;
  * @param {number} dt - Delta time in seconds.
  */
 function update(dt) {
+  elapsedTime += dt;
   let dx = 0;
   let dy = 0;
 
@@ -894,12 +896,50 @@ function render(time) {
       ctx.globalAlpha = 1;
     });
 
-    // Draw HUD: Score, Streak & Color Swatches
-    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
-    ctx.fillRect(12, 10, 350, 34);
+    // Draw HUD: Score, Streak & Color Swatches (Top-Left)
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.fillRect(12, 10, 325, 46);
     ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 14px system-ui, sans-serif";
-    ctx.fillText(`Score: ${score}  |  Streak: ${streak}x`, 22, 32);
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(`Score: ${score}  |  Streak: ${streak}x`, 22, 29);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText("Filament:", 22, 46);
+
+    filamentColors.forEach((c, idx) => {
+      const sx = 78 + idx * 26;
+      const sy = 34;
+      ctx.fillStyle = c.hex;
+      ctx.fillRect(sx, sy, 18, 16);
+      if (idx === activeColorIndex) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 2, sy - 2, 22, 20);
+      }
+    });
+
+    // Draw HUD: Timer & Process Indicators (Top-Center)
+    const mins = String(Math.floor(elapsedTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(elapsedTime % 60)).padStart(2, "0");
+    const intactCores = fragileCores.filter((c) => !c.melted).length;
+    const weavePct = Math.min(1, wovenWefts.length / 24);
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.fillRect(345, 10, 198, 46);
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(`Time ${mins}:${secs}`, 355, 28);
+    ctx.fillStyle = intactCores === 3 ? "#34d399" : intactCores > 0 ? "#fbbf24" : "#f87171";
+    ctx.fillText(`Cores ${intactCores}/3`, 455, 28);
+
+    // Process Indicator: Weave Progress Bar
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(`Weave ${wovenWefts.length}/24`, 355, 47);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(425, 39, 108, 8);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(425, 39, weavePct * 108, 8);
 
     // Draw Real-Time Kiln Temperature HUD (top-right)
     const tempRatio = (kilnTemp - KILN_MIN_TEMP) / (KILN_MAX_TEMP - KILN_MIN_TEMP);
@@ -936,18 +976,6 @@ function render(time) {
 
     ctx.fillStyle = tempColor;
     ctx.fillRect(barX, barY, Math.max(4, tempRatio * barW), barH);
-
-    filamentColors.forEach((c, idx) => {
-      const sx = 215 + idx * 28;
-      const sy = 17;
-      ctx.fillStyle = c.hex;
-      ctx.fillRect(sx, sy, 20, 20);
-      if (idx === activeColorIndex) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(sx - 2, sy - 2, 24, 24);
-      }
-    });
 
     // Draw helper text
     ctx.fillStyle = "#e2e8f0";
