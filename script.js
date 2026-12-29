@@ -64,6 +64,13 @@ const fragileCores = [
   { name: "Glass Core", x: 665, y: 395, radius: 13, maxTemp: 860, integrity: 100, melted: false },
   { name: "Ceramic Core", x: 760, y: 385, radius: 13, maxTemp: 900, integrity: 100, melted: false },
 ];
+
+// Angled Bumper Walls for Indirect Rebound Shots
+const bumpers = [
+  { x1: 410, y1: 120, x2: 495, y2: 185, restitution: 0.96, flash: 0 },
+  { x1: 445, y1: 310, x2: 525, y2: 245, restitution: 0.96, flash: 0 },
+  { x1: 110, y1: 150, x2: 175, y2: 215, restitution: 0.96, flash: 0 },
+];
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -324,6 +331,33 @@ function update(dt) {
     f.x += f.vx * dt;
     f.y += f.vy * dt;
     f.life -= dt;
+
+    // 0. Check rebound against Angled Bumper Walls
+    for (const b of bumpers) {
+      const abx = b.x2 - b.x1;
+      const aby = b.y2 - b.y1;
+      const abLenSq = abx * abx + aby * aby;
+      const t = Math.max(0, Math.min(1, ((f.x - b.x1) * abx + (f.y - b.y1) * aby) / abLenSq));
+      const closestX = b.x1 + t * abx;
+      const closestY = b.y1 + t * aby;
+      const dx = f.x - closestX;
+      const dy = f.y - closestY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= 7 && dist > 0.0001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const dot = f.vx * nx + f.vy * ny;
+        if (dot < 0) {
+          f.vx = (f.vx - 2 * dot * nx) * b.restitution;
+          f.vy = (f.vy - 2 * dot * ny) * b.restitution;
+          f.x = closestX + nx * 7.5;
+          f.y = closestY + ny * 7.5;
+          b.flash = 1;
+        }
+      }
+    }
+
     f.trail.push({ x: f.x, y: f.y });
     if (f.trail.length > 14) f.trail.shift();
 
@@ -415,6 +449,10 @@ function update(dt) {
   if (shuttleBurst > 0) {
     shuttleBurst = Math.max(0, shuttleBurst - dt * 2.5);
   }
+
+  bumpers.forEach((b) => {
+    if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
+  });
 }
 
 /**
@@ -721,6 +759,27 @@ function drawLoftBackground(time) {
     ctx.fillStyle = overheating ? "#fca5a5" : "#cbd5e1";
     ctx.font = "10px system-ui, sans-serif";
     ctx.fillText(`${core.maxTemp}°C`, core.x - 14, core.y + 24);
+  });
+
+  // Draw Angled Bumper Walls
+  bumpers.forEach((b) => {
+    ctx.lineCap = "round";
+    // Outer brass/copper rail
+    ctx.strokeStyle = b.flash > 0 ? "#fde047" : "#d97706";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+
+    // Inner highlight
+    ctx.strokeStyle = b.flash > 0 ? "#ffffff" : "#fef3c7";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+    ctx.lineCap = "butt";
   });
 
   // Zone Labels
