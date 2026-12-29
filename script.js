@@ -49,6 +49,14 @@ const pyrometerNodes = [
   { id: "A", label: "Node A", x: 615, y: 235, radius: 14, active: false, cooldown: 0 },
   { id: "B", label: "Node B", x: 720, y: 315, radius: 14, active: false, cooldown: 0 },
 ];
+
+// Kiln Temperature Regulation & Real-Time Tracking
+let kilnTemp = 760; // °C
+const KILN_MIN_TEMP = 400;
+const KILN_MAX_TEMP = 1100;
+const KILN_OPT_LOW = 700;
+const KILN_OPT_HIGH = 850;
+const KILN_TARGET_TEMP = 775;
 // Color-matching targets & score state
 let score = 0;
 let streak = 0;
@@ -261,6 +269,24 @@ function update(dt) {
       });
     }
   });
+
+  // Real-time Kiln Temperature Regulation
+  const nodeAActive = pyrometerNodes[0].active;
+  const nodeBActive = pyrometerNodes[1].active;
+  if (nodeAActive && nodeBActive) {
+    // Dual-node active: stabilize toward optimal target temperature
+    kilnTemp += (KILN_TARGET_TEMP - kilnTemp) * 1.4 * dt;
+  } else if (nodeAActive) {
+    // Node A (Flue Vent): cools kiln
+    kilnTemp -= 38 * dt;
+  } else if (nodeBActive) {
+    // Node B (Firebox): heats kiln
+    kilnTemp += 38 * dt;
+  } else {
+    // Unregulated drift: slowly heats up
+    kilnTemp += 16 * dt;
+  }
+  kilnTemp = Math.max(KILN_MIN_TEMP, Math.min(KILN_MAX_TEMP, kilnTemp));
 
   // Update launched filaments & check target / loom warp collision
   const loomWarp = { left: 209, right: 379, top: 218, bottom: 385 };
@@ -718,6 +744,42 @@ function render(time) {
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 14px system-ui, sans-serif";
     ctx.fillText(`Score: ${score}  |  Streak: ${streak}x`, 22, 32);
+
+    // Draw Real-Time Kiln Temperature HUD (top-right)
+    const tempRatio = (kilnTemp - KILN_MIN_TEMP) / (KILN_MAX_TEMP - KILN_MIN_TEMP);
+    let tempStatus = "OPTIMAL";
+    let tempColor = "#34d399";
+    if (kilnTemp < KILN_OPT_LOW) {
+      tempStatus = "UNDERHEAT";
+      tempColor = "#38bdf8";
+    } else if (kilnTemp > KILN_OPT_HIGH) {
+      tempStatus = "OVERHEAT";
+      tempColor = "#f87171";
+    }
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(canvas.width - 250, 10, 238, 46);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(`Kiln: ${Math.round(kilnTemp)}°C`, canvas.width - 240, 28);
+    ctx.fillStyle = tempColor;
+    ctx.fillText(tempStatus, canvas.width - 95, 28);
+
+    // Temperature bar & optimal range marker
+    const barX = canvas.width - 240;
+    const barY = 36;
+    const barW = 216;
+    const barH = 10;
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(barX, barY, barW, barH);
+
+    const optStart = ((KILN_OPT_LOW - KILN_MIN_TEMP) / (KILN_MAX_TEMP - KILN_MIN_TEMP)) * barW;
+    const optEnd = ((KILN_OPT_HIGH - KILN_MIN_TEMP) / (KILN_MAX_TEMP - KILN_MIN_TEMP)) * barW;
+    ctx.fillStyle = "rgba(52, 211, 153, 0.35)";
+    ctx.fillRect(barX + optStart, barY, optEnd - optStart, barH);
+
+    ctx.fillStyle = tempColor;
+    ctx.fillRect(barX, barY, Math.max(4, tempRatio * barW), barH);
 
     filamentColors.forEach((c, idx) => {
       const sx = 215 + idx * 28;
