@@ -97,6 +97,7 @@ function startLevel(levelNum = 1) {
   wovenWefts.length = 0;
   filaments.length = 0;
   floatingTexts.length = 0;
+  particles.length = 0;
   targets.length = 0;
   for (let i = 0; i < 3; i++) spawnTarget();
   pyrometerNodes.forEach((n) => {
@@ -203,6 +204,7 @@ const particles = [];
 
 function spawnParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
+    if (particles.length >= 120) particles.shift();
     const angle = Math.random() * Math.PI * 2;
     const speed = 40 + Math.random() * 140;
     particles.push({
