@@ -123,7 +123,9 @@ const targets = [];
 const floatingTexts = [];
 
 function spawnTarget() {
-  const colorObj = filamentColors[Math.floor(Math.random() * filamentColors.length)];
+  // Level 1 uses basic 3-color matching (Crimson, Amber, Sky)
+  const poolSize = 3;
+  const colorObj = filamentColors[Math.floor(Math.random() * poolSize)];
   targets.push({
     x: 225 + Math.random() * 135, // inside loom warp area
     y: 230 + Math.random() * 140,
@@ -348,10 +350,13 @@ function update(dt) {
   }
   kilnTemp = Math.max(KILN_MIN_TEMP, Math.min(KILN_MAX_TEMP, kilnTemp));
 
-  // Update Fragile Cores & Melting Conditions
+  // Update Fragile Cores, Melting Conditions & Player Core Protection
   fragileCores.forEach((core) => {
     if (core.melted) return;
-    if (kilnTemp > core.maxTemp) {
+    const playerDist = Math.hypot(playerCenterX - core.x, playerCenterY - core.y);
+    core.protected = playerDist <= core.radius + 36;
+
+    if (kilnTemp > core.maxTemp && !core.protected) {
       const excess = kilnTemp - core.maxTemp;
       core.integrity = Math.max(0, core.integrity - (8 + excess * 0.35) * dt);
       if (core.integrity <= 0) {
@@ -366,7 +371,8 @@ function update(dt) {
         });
       }
     } else if (core.integrity < 100) {
-      core.integrity = Math.min(100, core.integrity + 4 * dt);
+      const recoverRate = core.protected ? 18 : 4;
+      core.integrity = Math.min(100, core.integrity + recoverRate * dt);
     }
   });
 
@@ -821,6 +827,15 @@ function drawLoftBackground(time) {
       return;
     }
 
+    // Core protection shield ring when player is nearby
+    if (core.protected) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, core.radius + 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Core body
     ctx.fillStyle = overheating ? "#ef4444" : "#38bdf8";
     ctx.strokeStyle = overheating ? "#fef08a" : "#e2e8f0";
@@ -1026,6 +1041,17 @@ function render(time) {
 
     ctx.fillStyle = tempColor;
     ctx.fillRect(barX, barY, Math.max(4, tempRatio * barW), barH);
+
+    // Draw Level 1 Objectives checklist (bottom-left)
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.fillRect(12, canvas.height - 96, 250, 58);
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText("LEVEL 1 OBJECTIVES", 20, canvas.height - 78);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(`• Weave & Match Colors: ${wovenWefts.length}/${LEVEL_1_WEFT_GOAL}`, 20, canvas.height - 61);
+    ctx.fillText(`• Protect Fragile Cores: ${intactCores}/3 Intact`, 20, canvas.height - 46);
 
     // Draw helper text
     ctx.fillStyle = "#e2e8f0";
